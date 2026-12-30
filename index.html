@@ -1,7 +1,94 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#ffffff"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="Portrait"><title>Portrait</title><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png"><link rel="manifest" href="manifest.webmanifest"><style>html,body{margin:0;min-height:100%;background:#fff;color:#242424;font:16px -apple-system,BlinkMacSystemFont,sans-serif}main{min-height:100vh;min-height:100dvh;display:grid;place-items:center;box-sizing:border-box;padding:24px}img{display:block;width:210px;max-width:100%;height:auto}section{text-align:center;max-width:300px}input{max-width:100%;font:inherit}p{line-height:1.5}[hidden]{display:none!important}</style></head><body><main><img id="portrait" alt="Animated portrait" hidden><section id="setup"><p>Choose your GIF once. It will be saved on this device and shown whenever you open Portrait.</p><input type="file" id="picker" accept="image/gif"><p id="status" role="status"></p></section></main><script>
-const img=document.querySelector('#portrait'), setup=document.querySelector('#setup'), picker=document.querySelector('#picker'), status=document.querySelector('#status');
-const dbp=new Promise((resolve,reject)=>{const r=indexedDB.open('portrait-local',1);r.onupgradeneeded=()=>r.result.createObjectStore('images');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
-function show(blob){img.src=URL.createObjectURL(blob);img.hidden=false;setup.hidden=true;}
-async function load(){try{const db=await dbp;const r=db.transaction('images').objectStore('images').get('gif');r.onsuccess=()=>{if(r.result)show(r.result)};r.onerror=()=>{status.textContent='Unable to read saved GIF.'}}catch(e){status.textContent='Local storage is unavailable.'}}
-picker.addEventListener('change',async()=>{const f=picker.files[0];if(!f)return;try{const sig=new TextDecoder().decode(await f.slice(0,6).arrayBuffer());if(!['GIF87a','GIF89a'].includes(sig))throw Error('Choose a GIF file.');const db=await dbp;const tx=db.transaction('images','readwrite');tx.objectStore('images').put(new Blob([f],{type:'image/gif'}),'gif');tx.oncomplete=()=>show(f);tx.onerror=()=>status.textContent='Unable to save GIF.';}catch(e){status.textContent=e.message||'Unable to save GIF.'}});load();if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
-</script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a484a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Portrait">
+<title>Portrait</title>
+<link rel="apple-touch-icon" href="icon-180.png?v=2">
+<link rel="icon" href="icon-192.png?v=2">
+<link rel="manifest" href="manifest.webmanifest?v=2">
+<style>
+  html,body { margin:0; background:#0a484a; color:#fff6df; font:17px -apple-system,system-ui,sans-serif }
+  [hidden] { display:none!important }
+  main { height:100vh; height:100dvh; display:grid; place-items:center; overflow:hidden }
+  #viewer { position:fixed; inset:0; width:100%; height:100%; margin:0; padding:0; border:0;
+    background:inherit; appearance:none; touch-action:manipulation; cursor:pointer; -webkit-tap-highlight-color:transparent }
+  #portrait { display:block; width:100%; height:100%; object-fit:cover; object-position:center }
+  #viewer.full-frame img { object-fit:contain }
+  @media (orientation:landscape) { #portrait { object-fit:contain } }
+  section { width:min(310px,80vw); text-align:center }
+  h1 { font-size:1.6rem; margin:0 }
+  p { line-height:1.45 }
+  input { max-width:100%; font:inherit; font-size:1rem; color:inherit }
+  input::file-selector-button { padding:12px 16px; border:0; border-radius:12px; background:#fff6df; color:#0a484a; font-weight:600 }
+</style>
+</head>
+<body>
+<main>
+  <button id="viewer" aria-label="Show whole portrait" hidden><img id="portrait" alt="Animated portrait"></button>
+  <section id="setup" hidden>
+    <h1>Portrait</h1>
+    <p>Choose your GIF once. It stays on this device.</p>
+    <input type="file" id="picker" accept="image/gif" aria-label="Choose a GIF">
+    <p id="status" role="status"></p>
+  </section>
+</main>
+<script>
+const img = document.querySelector('#portrait');
+const viewer = document.querySelector('#viewer');
+const setup = document.querySelector('#setup');
+const picker = document.querySelector('#picker');
+const note = document.querySelector('#status');
+const dbp = new Promise((resolve,reject) => {
+  const r = indexedDB.open('portrait-local',1);
+  r.onupgradeneeded = () => r.result.createObjectStore('images');
+  r.onsuccess = () => resolve(r.result);
+  r.onerror = () => reject(r.error);
+});
+function choose(message='') {
+  note.textContent = message;
+  setup.hidden = false;
+  viewer.hidden = true;
+}
+function show(blob) {
+  img.onload = () => { setup.hidden = true; viewer.hidden = false; };
+  img.onerror = () => choose('Could not open this GIF. Please choose another.');
+  img.src = URL.createObjectURL(blob);
+}
+viewer.onclick = () => {
+  const whole = viewer.classList.toggle('full-frame');
+  viewer.setAttribute('aria-label',whole ? 'Fill screen' : 'Show whole portrait');
+};
+async function load() {
+  try {
+    const db = await dbp;
+    const r = db.transaction('images').objectStore('images').get('gif');
+    r.onsuccess = () => r.result ? show(r.result) : choose();
+    r.onerror = () => choose('Unable to read saved GIF.');
+  } catch { choose('Local storage is unavailable.'); }
+}
+picker.onchange = async () => {
+  const file = picker.files[0];
+  if (!file) return;
+  try {
+    const sig = new TextDecoder().decode(await file.slice(0,6).arrayBuffer());
+    if (!['GIF87a','GIF89a'].includes(sig)) throw Error('Choose a GIF file.');
+    const db = await dbp;
+    const tx = db.transaction('images','readwrite');
+    tx.objectStore('images').put(new Blob([file],{type:'image/gif'}),'gif');
+    tx.oncomplete = () => show(file);
+    tx.onabort = () => choose('Unable to save GIF.');
+  } catch(e) { choose(e.message || 'Unable to save GIF.'); }
+  picker.value = '';
+};
+load();
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>{});
+}
+</script>
+</body>
+</html>
