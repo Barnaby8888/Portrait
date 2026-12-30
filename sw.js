@@ -1,20 +1,20 @@
-const CACHE = 'portrait-shell-v3';
+const CACHE = 'portrait-shell-v4';
 const root = self.registration.scope;
 const url = name => new URL(name, root).href;
-const page = url('index.html?v=3');
+const page = url('index.html?v=4');
 const shell = [page, url('manifest.webmanifest?v=3'), ...['icon-180.png','icon-192.png','icon-512.png'].map(name => url(name+'?v=2'))];
 self.addEventListener('install', event => event.waitUntil((async () => {
   const cache = await caches.open(CACHE);
   await cache.addAll(shell.map(u => new Request(u,{cache:'reload'})));
-  if (!(await (await cache.match(page)).text()).includes('<title>The Answer</title>')) throw Error('Waiting for The Answer update');
+  if (!(await (await cache.match(page)).text()).includes('--display-height')) throw Error('Waiting for The Answer update');
   await self.skipWaiting();
 })()));
 self.addEventListener('activate', event => event.waitUntil((async () => {
-  const old = (await caches.keys()).filter(k => k === 'portrait-shell-v1' || k === 'portrait-shell-v2');
+  const old = (await caches.keys()).filter(k => k === 'portrait-shell-v1' || k === 'portrait-shell-v2' || k === 'portrait-shell-v3');
   await self.clients.claim();
   if (old.length) {
     await Promise.all(old.map(k => caches.delete(k)));
-    // Reload existing windows once to show the new name.
+    // Reload existing windows once to apply the new sizing.
     const windows = await self.clients.matchAll({type:'window'});
     windows.filter(w => w.url.startsWith(root) && w.visibilityState === 'visible')
       .forEach(w => w.navigate(w.url).catch(() => {}));
