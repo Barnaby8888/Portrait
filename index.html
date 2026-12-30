@@ -29,11 +29,17 @@
   p { line-height:1.45 }
   input { max-width:100%; font:inherit; font-size:1rem; color:inherit }
   input::file-selector-button { padding:12px 16px; border:0; border-radius:12px; background:#fff6df; color:#0a484a; font-weight:600 }
+  html.playing { background: #161311 var(--photo) center / cover no-repeat; min-height:var(--display-height); overflow:hidden }
+  .playing body { background:transparent }
+  #viewer:not(.full-frame) { position:absolute; background:transparent }
+  #replaceGif { display:none; position:fixed; bottom:calc(18px + env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%); background:#fff6df; color:#0a484a; font:600 16px system-ui; border:0; border-radius:24px; padding:12px 22px; white-space:nowrap }
+  #viewer.full-frame:not([hidden]) + #replaceGif { display:block }
 </style>
 </head>
 <body>
 <main>
   <button id="viewer" aria-label="Show whole portrait" hidden><img id="portrait" alt="Animated portrait"></button>
+  <button id="replaceGif">Change GIF</button>
   <section id="setup" hidden>
     <h1>The Answer</h1>
     <p>Choose your GIF once. It stays on this device.</p>
@@ -44,7 +50,7 @@
 <script>
 function sizeDisplay() {
   const standalone = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
-  const h = standalone && innerHeight > innerWidth && Math.abs(screen.width - innerWidth) < 2
+  const h = standalone && innerHeight > innerWidth 
     ? Math.max(screen.height, innerHeight) : innerHeight;
   document.documentElement.style.setProperty("--display-height", h + "px");
 }
@@ -66,10 +72,17 @@ function choose(message='') {
   setup.hidden = false;
   viewer.hidden = true;
 }
+document.querySelector('#replaceGif').onclick = () => picker.click();
 function show(blob) {
+  viewer.classList.remove('full-frame');
+  viewer.setAttribute('aria-label','Show whole portrait');
+  document.documentElement.classList.add('playing');
   img.onload = () => { setup.hidden = true; viewer.hidden = false; };
   img.onerror = () => choose('Could not open this GIF. Please choose another.');
+  const old = img.src;
   img.src = URL.createObjectURL(blob);
+  document.documentElement.style.setProperty('--photo','url("' + img.src + '")');
+  if (old.startsWith('blob:')) URL.revokeObjectURL(old);
 }
 viewer.onclick = () => {
   const whole = viewer.classList.toggle('full-frame');
